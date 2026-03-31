@@ -67,7 +67,7 @@ export const httpRequestPlugin = {
         return self._originalXHRSend.apply(this, arguments);
       }
 
-      if (this._monitorInfo.url.includes(client.options.dsn)) {
+      if (client.options.dsn && this._monitorInfo.url.includes(client.options.dsn)) {
         return self._originalXHRSend.apply(this, arguments);
       }
 
@@ -126,7 +126,7 @@ export const httpRequestPlugin = {
       const url = sanitizeUrl(typeof input === 'string' ? input : input.url || '');
       const method = (init.method || (input.method) || 'GET').toUpperCase();
 
-      if (url.includes(client.options.dsn)) {
+      if (client.options.dsn && url.includes(client.options.dsn)) {
         return originalFetch.apply(this, arguments);
       }
 

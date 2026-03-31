@@ -50,7 +50,7 @@ export const resourcePlugin = {
     try {
       this._observer = new PerformanceObserver((list) => {
         list.getEntries().forEach((entry) => {
-          if (entry.name.includes(client.options.dsn)) return;
+          if (client.options.dsn && entry.name.includes(client.options.dsn)) return;
 
           const type = getResourceType(entry.initiatorType);
           if (type === 'beacon' || type === 'other') return;

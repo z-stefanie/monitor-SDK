@@ -47,6 +47,9 @@ export const behaviorPlugin = {
     if (this._handlers.popstate) {
       window.removeEventListener('popstate', this._handlers.popstate);
     }
+    if (this._handlers.hashchange) {
+      window.removeEventListener('hashchange', this._handlers.hashchange);
+    }
     if (this._originalPushState) {
       history.pushState = this._originalPushState;
     }
@@ -142,7 +145,9 @@ export const behaviorPlugin = {
     };
 
     this._handlers.popstate = handleRouteChange;
+    this._handlers.hashchange = handleRouteChange;
     window.addEventListener('popstate', this._handlers.popstate);
+    window.addEventListener('hashchange', this._handlers.hashchange);
   },
 
   _trackConsoleError(client) {
