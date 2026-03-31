@@ -1,0 +1,26 @@
+{
+  "name": "monitor-web-sdk",
+  "version": "1.0.0",
+  "description": "A lightweight, plugin-based frontend performance monitoring SDK",
+  "main": "dist/monitor-sdk.umd.js",
+  "module": "dist/monitor-sdk.es.js",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "vite example",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "monitor",
+    "performance",
+    "web-vitals",
+    "error-tracking",
+    "sdk"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "vite": "^8.0.3"
+  }
+}

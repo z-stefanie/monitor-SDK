@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor SDK Demo</title>
+  <!-- 预收集片段：在 SDK 加载前就开始捕获错误（同步内联） -->
+  <script>
+    (function(){var e=window.__MONITOR_PRE_ERRORS__=[];window.addEventListener('error',function(ev){e.push({message:ev.message,filename:ev.filename,lineno:ev.lineno,colno:ev.colno,error:ev.error,timestamp:Date.now()})});window.addEventListener('unhandledrejection',function(ev){e.push({message:ev.reason instanceof Error?ev.reason.message:String(ev.reason),error:ev.reason instanceof Error?ev.reason:null,timestamp:Date.now()})})})();
+  </script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+    .container { max-width: 900px; margin: 0 auto; padding: 40px 20px; }
+    h1 { font-size: 2rem; margin-bottom: 8px; background: linear-gradient(135deg, #60a5fa, #a78bfa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .subtitle { color: #94a3b8; margin-bottom: 40px; }
+    .section { background: #1e293b; border-radius: 12px; padding: 24px; margin-bottom: 24px; border: 1px solid #334155; }
+    .section h2 { font-size: 1.1rem; color: #93c5fd; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .btn-group { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 500; transition: all 0.2s; }
+    .btn-red { background: #dc2626; color: white; }
+    .btn-red:hover { background: #ef4444; }
+    .btn-amber { background: #d97706; color: white; }
+    .btn-amber:hover { background: #f59e0b; }
+    .btn-blue { background: #2563eb; color: white; }
+    .btn-blue:hover { background: #3b82f6; }
+    .btn-green { background: #059669; color: white; }
+    .btn-green:hover { background: #10b981; }
+    .btn-purple { background: #7c3aed; color: white; }
+    .btn-purple:hover { background: #8b5cf6; }
+    #console { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 16px; margin-top: 24px; max-height: 400px; overflow-y: auto; font-family: 'Fira Code', 'Consolas', monospace; font-size: 0.85rem; line-height: 1.8; }
+    .log-item { padding: 2px 0; border-bottom: 1px solid #1e293b; }
+    .log-error { color: #f87171; }
+    .log-perf { color: #60a5fa; }
+    .log-request { color: #a78bfa; }
+    .log-behavior { color: #34d399; }
+    .log-resource { color: #fbbf24; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; margin-right: 8px; }
+    .badge-error { background: #7f1d1d; color: #fca5a5; }
+    .badge-perf { background: #1e3a5f; color: #93c5fd; }
+    .badge-req { background: #2e1065; color: #c4b5fd; }
+    .badge-behavior { background: #064e3b; color: #6ee7b7; }
+    .badge-resource { background: #78350f; color: #fde68a; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Monitor Web SDK</h1>
+    <p class="subtitle">Lightweight, plugin-based frontend monitoring SDK demo</p>
+
+    <div class="section">
+      <h2>JS Error Triggers</h2>
+      <div class="btn-group">
+        <button class="btn btn-red" onclick="triggerTypeError()">TypeError</button>
+        <button class="btn btn-red" onclick="triggerReferenceError()">ReferenceError</button>
+        <button class="btn btn-red" onclick="triggerPromiseReject()">Promise Rejection</button>
+        <button class="btn btn-red" onclick="triggerCustomError()">Custom Error</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>HTTP Request Triggers</h2>
+      <div class="btn-group">
+        <button class="btn btn-blue" onclick="triggerFetchSuccess()">Fetch (Success)</button>
+        <button class="btn btn-blue" onclick="triggerFetch404()">Fetch (404)</button>
+        <button class="btn btn-blue" onclick="triggerXHR()">XHR Request</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Resource Error Triggers</h2>
+      <div class="btn-group">
+        <button class="btn btn-amber" onclick="triggerImageError()">Image 404</button>
+        <button class="btn btn-amber" onclick="triggerScriptError()">Script 404</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Behavior Triggers</h2>
+      <div class="btn-group">
+        <button class="btn btn-green" onclick="triggerRouteChange()">Route Change (pushState)</button>
+        <button class="btn btn-green" onclick="triggerConsoleError()">Console.error</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Performance</h2>
+      <div class="btn-group">
+        <button class="btn btn-purple" onclick="triggerLongTask()">Trigger Long Task (~200ms)</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>SDK Output Console</h2>
+      <div id="console"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
