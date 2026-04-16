@@ -12,7 +12,7 @@
 
 ## 快速开始
 
-```javascript
+```typescript
 import { createMonitor } from 'monitor-web-sdk';
 
 const monitor = createMonitor({
@@ -50,11 +50,5 @@ src/
 ├── core/           # 核心层：Client、Transport、Reporter、Breadcrumb
 ├── plugins/        # 插件层：jsError、performance、httpRequest、resource、behavior
 ├── utils/          # 工具层：fingerprint、session、env、helpers
-└── index.js        # 入口
+└── index.ts        # 入口
 ```
-
-## 文档
-
-- [技术设计文档](./docs/TECHNICAL_DESIGN.md) — 每个技术决策的方案对比与选型理由
-- [简历描述](./docs/RESUME.md) — SSP 级别的项目简历写法
-- [面试 Q&A](./docs/INTERVIEW_QA.md) — 19 道真实面试追问及回答策略
