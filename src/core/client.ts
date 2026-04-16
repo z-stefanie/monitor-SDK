@@ -17,12 +17,24 @@
  * - 核心层不关心"采集什么"，只关心"怎么流转和上报"，实现了 IOC（控制反转）
  */
 
-import { Reporter } from './reporter.js';
-import { BreadcrumbManager } from './breadcrumb.js';
-import { SessionManager } from '../utils/session.js';
-import { getEnvInfo } from '../utils/env.js';
+import { Reporter } from './reporter';
+import { BreadcrumbManager } from './breadcrumb';
+import { SessionManager } from '../utils/session';
+import { getEnvInfo } from '../utils/env';
+import type {
+  MonitorOptions,
+  PartialMonitorOptions,
+  MonitorPlugin,
+  MonitorEvent,
+  EventType,
+  Hooks,
+  HookName,
+  BeforeReportHook,
+  AfterReportHook,
+  EnvInfo,
+} from '../types';
 
-const defaultOptions = {
+const defaultOptions: MonitorOptions = {
   dsn: '',
   appId: '',
   sampleRate: 1,
@@ -33,7 +45,16 @@ const defaultOptions = {
 };
 
 export class MonitorClient {
-  constructor(options = {}) {
+  options: MonitorOptions;
+  plugins: Map<string, MonitorPlugin>;
+  hooks: Hooks;
+  session: SessionManager;
+  breadcrumb: BreadcrumbManager;
+  reporter: Reporter;
+  private _envInfo: EnvInfo | null;
+  private _initialized: boolean;
+
+  constructor(options: PartialMonitorOptions = {}) {
     this.options = { ...defaultOptions, ...options };
     this.plugins = new Map();
     this.hooks = { beforeReport: [], afterReport: [] };
@@ -48,7 +69,7 @@ export class MonitorClient {
    * 注册插件
    * 链式调用设计：client.use(errorPlugin).use(perfPlugin)
    */
-  use(plugin) {
+  use(plugin: MonitorPlugin): this {
     if (this.plugins.has(plugin.name)) return this;
 
     this.plugins.set(plugin.name, plugin);
@@ -65,14 +86,18 @@ export class MonitorClient {
    * beforeReport: 上报前可修改/丢弃数据（return false 则丢弃）
    * afterReport: 上报后的回调，可用于日志/调试
    */
-  on(hookName, fn) {
-    if (this.hooks[hookName]) {
-      this.hooks[hookName].push(fn);
+  on(hookName: 'beforeReport', fn: BeforeReportHook): this;
+  on(hookName: 'afterReport', fn: AfterReportHook): this;
+  on(hookName: HookName, fn: BeforeReportHook | AfterReportHook): this {
+    if (hookName === 'beforeReport') {
+      this.hooks.beforeReport.push(fn as BeforeReportHook);
+    } else if (hookName === 'afterReport') {
+      this.hooks.afterReport.push(fn as AfterReportHook);
     }
     return this;
   }
 
-  init() {
+  init(): void {
     if (this._initialized || !this.options.enabled) return;
 
     this._envInfo = getEnvInfo();
@@ -92,7 +117,7 @@ export class MonitorClient {
    * 将 SDK 加载前发生的错误暂存到全局队列，SDK 就位后回放消费。
    * 这样既不阻塞页面加载（SDK 本身异步加载），又不丢失早期错误。
    */
-  _consumePreCollectedErrors() {
+  private _consumePreCollectedErrors(): void {
     const preErrors = window.__MONITOR_PRE_ERRORS__;
     if (!Array.isArray(preErrors)) return;
 
@@ -117,10 +142,10 @@ export class MonitorClient {
    *
    * 数据流：插件产出事件 → beforeReport 钩子 → 注入公共上下文 → Reporter 队列 → afterReport
    */
-  report(eventData) {
+  report(eventData: Partial<MonitorEvent> & { type: EventType }): void {
     if (!this.options.enabled) return;
 
-    let processed = { ...eventData };
+    let processed: MonitorEvent = { ...eventData, subType: eventData.subType || '' };
 
     for (const hook of this.hooks.beforeReport) {
       const result = hook(processed);
@@ -146,12 +171,12 @@ export class MonitorClient {
    * SPA 路由变更时调用，生成新的 viewId
    * viewId 是串联"一次页面访问内所有数据"的核心标识
    */
-  startNewView(route) {
+  startNewView(route: string): void {
     this.session.renewViewId();
     this.breadcrumb.push({ type: 'route', data: { to: route }, timestamp: Date.now() });
   }
 
-  destroy() {
+  destroy(): void {
     for (const [, plugin] of this.plugins) {
       if (typeof plugin.uninstall === 'function') {
         plugin.uninstall();

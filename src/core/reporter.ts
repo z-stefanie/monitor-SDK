@@ -29,10 +29,16 @@
  * - 错误数据不采样，保证 100% 上报 —— 参考 Sentry 的做法
  */
 
-import { Transport } from './transport.js';
+import { Transport } from './transport';
+import type { MonitorClientInterface, MonitorEvent } from '../types';
 
 export class Reporter {
-  constructor(client) {
+  private client: MonitorClientInterface;
+  private queue: MonitorEvent[];
+  private timer: ReturnType<typeof setTimeout> | null;
+  private transport: Transport;
+
+  constructor(client: MonitorClientInterface) {
     this.client = client;
     this.queue = [];
     this.timer = null;
@@ -41,7 +47,7 @@ export class Reporter {
     this._bindUnloadEvents();
   }
 
-  add(event) {
+  add(event: MonitorEvent): void {
     if (!this._shouldSample(event)) return;
 
     this.queue.push(event);
@@ -59,7 +65,7 @@ export class Reporter {
     this._scheduleFlush();
   }
 
-  flush() {
+  flush(): void {
     if (this.queue.length === 0) return;
 
     const events = this.queue.splice(0);
@@ -68,47 +74,47 @@ export class Reporter {
     this._clearTimer();
   }
 
-  destroy() {
+  destroy(): void {
     this.flush();
     this._clearTimer();
     this._unbindUnloadEvents();
   }
 
-  _shouldSample(event) {
+  private _shouldSample(event: MonitorEvent): boolean {
     if (event.type === 'error') return true;
     return Math.random() < this.client.options.sampleRate;
   }
 
-  _scheduleFlush() {
+  private _scheduleFlush(): void {
     if (this.timer) return;
     this.timer = setTimeout(() => {
       this.flush();
     }, this.client.options.reportInterval);
   }
 
-  _clearTimer() {
+  private _clearTimer(): void {
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
     }
   }
 
-  _onVisibilityChange = () => {
+  private _onVisibilityChange = (): void => {
     if (document.visibilityState === 'hidden') {
       this.flush();
     }
   };
 
-  _onBeforeUnload = () => {
+  private _onBeforeUnload = (): void => {
     this.flush();
   };
 
-  _bindUnloadEvents() {
+  private _bindUnloadEvents(): void {
     document.addEventListener('visibilitychange', this._onVisibilityChange);
     window.addEventListener('beforeunload', this._onBeforeUnload);
   }
 
-  _unbindUnloadEvents() {
+  private _unbindUnloadEvents(): void {
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
     window.removeEventListener('beforeunload', this._onBeforeUnload);
   }

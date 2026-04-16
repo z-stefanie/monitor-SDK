@@ -24,27 +24,33 @@
  * - 只关注关键资源类型（js/css/img/font）
  */
 
-import { getResourceType } from '../utils/helpers.js';
+import { getResourceType } from '../utils/helpers';
+import type { MonitorPlugin, MonitorClientInterface } from '../types';
 
-export const resourcePlugin = {
+export const resourcePlugin: MonitorPlugin & {
+  _observer: PerformanceObserver | null;
+  _errorHandler: ((event: Event) => void) | null;
+  _observeResourceTiming(client: MonitorClientInterface): void;
+  _listenResourceError(client: MonitorClientInterface): void;
+} = {
   name: 'resource',
 
   _observer: null,
   _errorHandler: null,
 
-  install(client) {
+  install(client: MonitorClientInterface): void {
     this._observeResourceTiming(client);
     this._listenResourceError(client);
   },
 
-  uninstall() {
+  uninstall(): void {
     if (this._observer) this._observer.disconnect();
     if (this._errorHandler) {
       window.removeEventListener('error', this._errorHandler, true);
     }
   },
 
-  _observeResourceTiming(client) {
+  _observeResourceTiming(client: MonitorClientInterface): void {
     if (!window.PerformanceObserver) return;
 
     try {
@@ -52,22 +58,23 @@ export const resourcePlugin = {
         list.getEntries().forEach((entry) => {
           if (client.options.dsn && entry.name.includes(client.options.dsn)) return;
 
-          const type = getResourceType(entry.initiatorType);
+          const resEntry = entry as PerformanceResourceTiming;
+          const type = getResourceType(resEntry.initiatorType);
           if (type === 'beacon' || type === 'other') return;
 
           client.report({
             type: 'resource',
             subType: type,
-            name: entry.name,
-            duration: Math.round(entry.duration),
-            dns: Math.round(entry.domainLookupEnd - entry.domainLookupStart),
-            tcp: Math.round(entry.connectEnd - entry.connectStart),
-            ttfb: Math.round(entry.responseStart - entry.requestStart),
-            contentDownload: Math.round(entry.responseEnd - entry.responseStart),
-            transferSize: entry.transferSize || 0,
-            decodedBodySize: entry.decodedBodySize || 0,
-            isCache: entry.transferSize === 0 && entry.decodedBodySize > 0,
-            protocol: entry.nextHopProtocol || '',
+            name: resEntry.name,
+            duration: Math.round(resEntry.duration),
+            dns: Math.round(resEntry.domainLookupEnd - resEntry.domainLookupStart),
+            tcp: Math.round(resEntry.connectEnd - resEntry.connectStart),
+            ttfb: Math.round(resEntry.responseStart - resEntry.requestStart),
+            contentDownload: Math.round(resEntry.responseEnd - resEntry.responseStart),
+            transferSize: resEntry.transferSize || 0,
+            decodedBodySize: resEntry.decodedBodySize || 0,
+            isCache: resEntry.transferSize === 0 && resEntry.decodedBodySize > 0,
+            protocol: resEntry.nextHopProtocol || '',
           });
         });
       });
@@ -85,9 +92,9 @@ export const resourcePlugin = {
    * 只能在"捕获阶段"（第三个参数 true）监听到。
    * 通过判断 event.target 是否为 HTMLElement（而非 ErrorEvent）来区分。
    */
-  _listenResourceError(client) {
-    this._errorHandler = (event) => {
-      const target = event.target || event.srcElement;
+  _listenResourceError(client: MonitorClientInterface): void {
+    this._errorHandler = (event: Event): void => {
+      const target = event.target as HTMLElement | null;
       if (!target) return;
 
       const isResourceElement =
@@ -99,7 +106,8 @@ export const resourcePlugin = {
 
       if (!isResourceElement) return;
 
-      const src = target.src || target.href || '';
+      const src = (target as HTMLScriptElement | HTMLImageElement).src ||
+                  (target as HTMLLinkElement).href || '';
       if (!src) return;
 
       client.breadcrumb.push({

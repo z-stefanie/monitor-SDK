@@ -33,24 +33,34 @@
  * 必须额外监听 unhandledrejection 事件
  */
 
-import { generateFingerprint, parseStackFrames } from '../utils/fingerprint.js';
+import { generateFingerprint, parseStackFrames } from '../utils/fingerprint';
+import type { MonitorPlugin, MonitorClientInterface, MonitorEvent } from '../types';
 
-export const jsErrorPlugin = {
+interface ErrorHandlers {
+  error: (event: Event) => void;
+  rejection: (event: PromiseRejectionEvent) => void;
+}
+
+export const jsErrorPlugin: MonitorPlugin & {
+  _handlers: ErrorHandlers | null;
+  _handleJsError(client: MonitorClientInterface, event: ErrorEvent): void;
+  _handlePromiseRejection(client: MonitorClientInterface, event: PromiseRejectionEvent): void;
+} = {
   name: 'jsError',
 
   _handlers: null,
 
-  install(client) {
+  install(client: MonitorClientInterface): void {
     this._handlers = {
-      error: (event) => {
-        const target = event.target || event.srcElement;
-        if (target && (target.src || target.href)) return;
+      error: (event: Event) => {
+        const target = event.target as HTMLElement | null;
+        if (target && ((target as HTMLImageElement).src || (target as HTMLLinkElement).href)) return;
         if (event instanceof ErrorEvent) {
           this._handleJsError(client, event);
         }
       },
 
-      rejection: (event) => {
+      rejection: (event: PromiseRejectionEvent) => {
         this._handlePromiseRejection(client, event);
       },
     };
@@ -59,18 +69,18 @@ export const jsErrorPlugin = {
     window.addEventListener('unhandledrejection', this._handlers.rejection);
   },
 
-  uninstall() {
+  uninstall(): void {
     if (!this._handlers) return;
     window.removeEventListener('error', this._handlers.error, true);
     window.removeEventListener('unhandledrejection', this._handlers.rejection);
     this._handlers = null;
   },
 
-  _handleJsError(client, event) {
+  _handleJsError(client: MonitorClientInterface, event: ErrorEvent): void {
     const { message, filename, lineno, colno, error } = event;
     const stack = error?.stack || '';
 
-    const errorData = {
+    const errorData: Partial<MonitorEvent> & { type: 'error'; fingerprint?: string } = {
       type: 'error',
       subType: 'js',
       name: error?.name || 'Error',
@@ -82,36 +92,44 @@ export const jsErrorPlugin = {
       frames: parseStackFrames(stack),
     };
 
-    errorData.fingerprint = generateFingerprint(errorData);
+    errorData.fingerprint = generateFingerprint({
+      name: (errorData.name as string) || 'Error',
+      message: (errorData.message as string) || '',
+      stack,
+    });
 
     client.breadcrumb.push({
       type: 'error',
-      data: { message: errorData.message, source: filename },
+      data: { message: errorData.message as string, source: filename },
     });
 
-    client.report(errorData);
+    client.report(errorData as MonitorEvent);
   },
 
-  _handlePromiseRejection(client, event) {
+  _handlePromiseRejection(client: MonitorClientInterface, event: PromiseRejectionEvent): void {
     const reason = event.reason;
     const isError = reason instanceof Error;
 
-    const errorData = {
+    const errorData: Partial<MonitorEvent> & { type: 'error'; fingerprint?: string } = {
       type: 'error',
       subType: 'promise',
       name: isError ? reason.name : 'UnhandledRejection',
       message: isError ? reason.message : String(reason),
       stack: isError ? reason.stack : '',
-      frames: isError ? parseStackFrames(reason.stack) : [],
+      frames: isError ? parseStackFrames(reason.stack || '') : [],
     };
 
-    errorData.fingerprint = generateFingerprint(errorData);
+    errorData.fingerprint = generateFingerprint({
+      name: (errorData.name as string) || 'Error',
+      message: (errorData.message as string) || '',
+      stack: (errorData.stack as string) || '',
+    });
 
     client.breadcrumb.push({
       type: 'error',
-      data: { message: errorData.message, source: 'promise' },
+      data: { message: errorData.message as string, source: 'promise' },
     });
 
-    client.report(errorData);
+    client.report(errorData as MonitorEvent);
   },
 };

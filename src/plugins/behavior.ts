@@ -25,12 +25,32 @@
  * 不记录完整 DOM 路径（xpath），因为那对 React 等框架意义不大（DOM 结构不稳定）
  */
 
-export const behaviorPlugin = {
+import type { MonitorPlugin, MonitorClientInterface } from '../types';
+
+interface BehaviorHandlers {
+  click?: (event: MouseEvent) => void;
+  popstate?: () => void;
+  hashchange?: () => void;
+}
+
+export const behaviorPlugin: MonitorPlugin & {
+  _handlers: BehaviorHandlers | null;
+  _originalPushState: typeof history.pushState | null;
+  _originalReplaceState: typeof history.replaceState | null;
+  _originalConsoleError: typeof console.error | null;
+  _reportPV(client: MonitorClientInterface): void;
+  _trackClick(client: MonitorClientInterface): void;
+  _trackRouteChange(client: MonitorClientInterface): void;
+  _trackConsoleError(client: MonitorClientInterface): void;
+} = {
   name: 'behavior',
 
   _handlers: null,
+  _originalPushState: null,
+  _originalReplaceState: null,
+  _originalConsoleError: null,
 
-  install(client) {
+  install(client: MonitorClientInterface): void {
     this._handlers = {};
     this._reportPV(client);
     this._trackClick(client);
@@ -38,11 +58,11 @@ export const behaviorPlugin = {
     this._trackConsoleError(client);
   },
 
-  uninstall() {
+  uninstall(): void {
     if (!this._handlers) return;
 
     if (this._handlers.click) {
-      document.removeEventListener('click', this._handlers.click, true);
+      document.removeEventListener('click', this._handlers.click as EventListener, true);
     }
     if (this._handlers.popstate) {
       window.removeEventListener('popstate', this._handlers.popstate);
@@ -63,7 +83,7 @@ export const behaviorPlugin = {
     this._handlers = null;
   },
 
-  _reportPV(client) {
+  _reportPV(client: MonitorClientInterface): void {
     client.report({
       type: 'behavior',
       subType: 'pv',
@@ -73,9 +93,9 @@ export const behaviorPlugin = {
     });
   },
 
-  _trackClick(client) {
-    this._handlers.click = (event) => {
-      const target = event.target;
+  _trackClick(client: MonitorClientInterface): void {
+    this._handlers!.click = (event: MouseEvent): void => {
+      const target = event.target as HTMLElement | null;
       if (!target || !target.tagName) return;
 
       const info = {
@@ -97,7 +117,7 @@ export const behaviorPlugin = {
       });
     };
 
-    document.addEventListener('click', this._handlers.click, true);
+    document.addEventListener('click', this._handlers!.click as EventListener, true);
   },
 
   /**
@@ -108,10 +128,10 @@ export const behaviorPlugin = {
    * 这是 History API 的设计（popstate 只在浏览器前进/后退时触发）。
    * 所以必须手动劫持 pushState/replaceState，在调用后通知 SDK。
    */
-  _trackRouteChange(client) {
+  _trackRouteChange(client: MonitorClientInterface): void {
     let lastHref = window.location.href;
 
-    const handleRouteChange = () => {
+    const handleRouteChange = (): void => {
       const currentHref = window.location.href;
       if (currentHref === lastHref) return;
 
@@ -134,32 +154,32 @@ export const behaviorPlugin = {
     this._originalPushState = history.pushState;
     this._originalReplaceState = history.replaceState;
 
-    history.pushState = (...args) => {
-      this._originalPushState.apply(history, args);
+    history.pushState = (...args: Parameters<typeof history.pushState>): void => {
+      this._originalPushState!.apply(history, args);
       handleRouteChange();
     };
 
-    history.replaceState = (...args) => {
-      this._originalReplaceState.apply(history, args);
+    history.replaceState = (...args: Parameters<typeof history.replaceState>): void => {
+      this._originalReplaceState!.apply(history, args);
       handleRouteChange();
     };
 
-    this._handlers.popstate = handleRouteChange;
-    this._handlers.hashchange = handleRouteChange;
-    window.addEventListener('popstate', this._handlers.popstate);
-    window.addEventListener('hashchange', this._handlers.hashchange);
+    this._handlers!.popstate = handleRouteChange;
+    this._handlers!.hashchange = handleRouteChange;
+    window.addEventListener('popstate', this._handlers!.popstate);
+    window.addEventListener('hashchange', this._handlers!.hashchange);
   },
 
-  _trackConsoleError(client) {
+  _trackConsoleError(client: MonitorClientInterface): void {
     this._originalConsoleError = console.error;
 
-    console.error = (...args) => {
+    console.error = (...args: unknown[]): void => {
       client.breadcrumb.push({
         type: 'console',
         data: { level: 'error', message: args.map(String).join(' ').slice(0, 200) },
       });
 
-      this._originalConsoleError.apply(console, args);
+      this._originalConsoleError!.apply(console, args);
     };
   },
 };

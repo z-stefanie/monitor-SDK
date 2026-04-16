@@ -29,12 +29,24 @@
  * - buffered: true 可以获取 observer 注册前就已产生的条目
  */
 
-export const performancePlugin = {
+import type { MonitorPlugin, MonitorClientInterface, MetricRating, MetricName } from '../types';
+
+export const performancePlugin: MonitorPlugin & {
+  _observers: PerformanceObserver[];
+  _observePaint(client: MonitorClientInterface): void;
+  _observeLCP(client: MonitorClientInterface): void;
+  _observeFID(client: MonitorClientInterface): void;
+  _observeCLS(client: MonitorClientInterface): void;
+  _observeLongTask(client: MonitorClientInterface): void;
+  _collectNavigationTiming(client: MonitorClientInterface): void;
+  _createObserver(type: string, callback: (entries: PerformanceEntryList) => void): PerformanceObserver | null;
+  _rateMetric(name: string, value: number): MetricRating;
+} = {
   name: 'performance',
 
   _observers: [],
 
-  install(client) {
+  install(client: MonitorClientInterface): void {
     if (!window.PerformanceObserver) return;
 
     this._observePaint(client);
@@ -45,7 +57,7 @@ export const performancePlugin = {
     this._collectNavigationTiming(client);
   },
 
-  uninstall() {
+  uninstall(): void {
     this._observers.forEach((ob) => ob.disconnect());
     this._observers = [];
   },
@@ -55,7 +67,7 @@ export const performancePlugin = {
    * 通过 PerformanceObserver 监听 entryType: 'paint'
    * 浏览器会产出两个 paint 条目：'first-paint' 和 'first-contentful-paint'
    */
-  _observePaint(client) {
+  _observePaint(client: MonitorClientInterface): void {
     const ob = this._createObserver('paint', (entries) => {
       entries.forEach((entry) => {
         const metric = entry.name === 'first-paint' ? 'FP' : 'FCP';
@@ -77,8 +89,8 @@ export const performancePlugin = {
    * 最终值在用户首次交互（点击/按键/滚动）或页面隐藏时确定。
    * 所以我们持续记录最后一个 LCP 条目，在 visibilitychange 时上报最终值。
    */
-  _observeLCP(client) {
-    let lastEntry = null;
+  _observeLCP(client: MonitorClientInterface): void {
+    let lastEntry: PerformanceEntry | null = null;
 
     const ob = this._createObserver('largest-contentful-paint', (entries) => {
       lastEntry = entries[entries.length - 1];
@@ -87,15 +99,16 @@ export const performancePlugin = {
     if (!ob) return;
     this._observers.push(ob);
 
-    const reportLCP = () => {
+    const reportLCP = (): void => {
       if (!lastEntry) return;
+      const lcpEntry = lastEntry as PerformanceEntry & { element?: Element; size?: number };
       client.report({
         type: 'performance',
         subType: 'LCP',
-        value: Math.round(lastEntry.startTime),
-        element: lastEntry.element?.tagName || '',
-        size: lastEntry.size,
-        rating: this._rateMetric('LCP', lastEntry.startTime),
+        value: Math.round(lcpEntry.startTime),
+        element: lcpEntry.element?.tagName || '',
+        size: lcpEntry.size,
+        rating: this._rateMetric('LCP', lcpEntry.startTime),
       });
       lastEntry = null;
     };
@@ -114,9 +127,9 @@ export const performancePlugin = {
    *
    * 注：FID 已逐步被 INP 替代，但 FID 的实现更简单，适合作为学习项目
    */
-  _observeFID(client) {
+  _observeFID(client: MonitorClientInterface): void {
     const ob = this._createObserver('first-input', (entries) => {
-      const entry = entries[0];
+      const entry = entries[0] as PerformanceEventTiming;
       const fid = entry.processingStart - entry.startTime;
 
       client.report({
@@ -140,22 +153,23 @@ export const performancePlugin = {
    * 每个 layout-shift 条目有一个 hadRecentInput 属性：
    * 如果偏移是用户主动操作（如点击展开菜单）引起的，hadRecentInput = true，应排除
    */
-  _observeCLS(client) {
+  _observeCLS(client: MonitorClientInterface): void {
     let clsValue = 0;
-    let sessionEntries = [];
+    let sessionEntries: PerformanceEntry[] = [];
     let sessionValue = 0;
 
     const ob = this._createObserver('layout-shift', (entries) => {
       entries.forEach((entry) => {
-        if (entry.hadRecentInput) return;
+        const layoutEntry = entry as PerformanceEntry & { hadRecentInput?: boolean; value?: number };
+        if (layoutEntry.hadRecentInput) return;
 
-        const lastEntry = sessionEntries[sessionEntries.length - 1];
-        const gap = lastEntry ? entry.startTime - lastEntry.startTime : 0;
+        const lastSessionEntry = sessionEntries[sessionEntries.length - 1];
+        const gap = lastSessionEntry ? entry.startTime - lastSessionEntry.startTime : 0;
 
         if (sessionEntries.length > 0 && gap < 1000 && entry.startTime - sessionEntries[0].startTime < 5000) {
-          sessionValue += entry.value;
+          sessionValue += layoutEntry.value || 0;
         } else {
-          sessionValue = entry.value;
+          sessionValue = layoutEntry.value || 0;
           sessionEntries = [];
         }
 
@@ -184,14 +198,8 @@ export const performancePlugin = {
    *
    * 浏览器将超过 50ms 的主线程任务标记为 Long Task。
    * Long Task 是页面卡顿的直接原因——主线程被 JS 占据时无法响应用户操作。
-   *
-   * 字节文章中的瓶颈定位：通过 viewId 将 Long Task 与同一页面访问中的
-   * 其他性能数据（资源、请求）串联成瀑布图，从而定位"这个卡顿是哪段代码引起的"。
-   *
-   * 当前 API 的局限：只能拿到 Long Task 的耗时和发生时间，
-   * 无法知道具体是哪段 JS 代码导致的（不像 DevTools Performance 面板那样能追踪调用栈）。
    */
-  _observeLongTask(client) {
+  _observeLongTask(client: MonitorClientInterface): void {
     const ob = this._createObserver('longtask', (entries) => {
       entries.forEach((entry) => {
         client.report({
@@ -210,18 +218,11 @@ export const performancePlugin = {
    *
    * 这是最传统的页面性能分析手段。通过 Navigation Timing Level 2 API
    * 可以拆分出 DNS、TCP、TLS、TTFB、DOM 解析等各阶段耗时。
-   *
-   * Level 1 (performance.timing) vs Level 2 (PerformanceNavigationTiming)：
-   * - Level 1 返回绝对时间戳（epoch），计算耗时需要手动相减
-   * - Level 2 返回相对时间（相对 timeOrigin），精度更高，使用更方便
-   * - Level 1 已标记为 deprecated，但兼容性更好
-   *
-   * 我们优先用 Level 2，降级到 Level 1
    */
-  _collectNavigationTiming(client) {
-    const collectAndReport = () => {
+  _collectNavigationTiming(client: MonitorClientInterface): void {
+    const collectAndReport = (): void => {
       const entries = performance.getEntriesByType('navigation');
-      const nav = entries[0];
+      const nav = entries[0] as PerformanceNavigationTiming | undefined;
       if (!nav) return;
 
       client.report({
@@ -249,7 +250,7 @@ export const performancePlugin = {
     }
   },
 
-  _createObserver(type, callback) {
+  _createObserver(type: string, callback: (entries: PerformanceEntryList) => void): PerformanceObserver | null {
     try {
       const ob = new PerformanceObserver((list) => {
         callback(list.getEntries());
@@ -265,15 +266,17 @@ export const performancePlugin = {
    * 指标评级（参考 Google Web Vitals 阈值）
    * 返回 'good' / 'needs-improvement' / 'poor'
    */
-  _rateMetric(name, value) {
-    const thresholds = {
+  _rateMetric(name: string, value: number): MetricRating {
+    const thresholds: Record<MetricName, [number, number]> = {
       FP: [1000, 3000],
       FCP: [1800, 3000],
       LCP: [2500, 4000],
       FID: [100, 300],
       CLS: [0.1, 0.25],
     };
-    const [good, poor] = thresholds[name] || [Infinity, Infinity];
+    const bounds = thresholds[name as MetricName];
+    if (!bounds) return 'good';
+    const [good, poor] = bounds;
     if (value <= good) return 'good';
     if (value <= poor) return 'needs-improvement';
     return 'poor';

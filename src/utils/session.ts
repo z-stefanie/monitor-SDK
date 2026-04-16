@@ -22,25 +22,28 @@
 const SESSION_KEY = '__MONITOR_SESSION_ID__';
 
 export class SessionManager {
+  private _sessionId: string;
+  private _viewId: string;
+
   constructor() {
     this._sessionId = this._getOrCreateSessionId();
     this._viewId = generateId();
   }
 
-  getSessionId() {
+  getSessionId(): string {
     return this._sessionId;
   }
 
-  getViewId() {
+  getViewId(): string {
     return this._viewId;
   }
 
-  renewViewId() {
+  renewViewId(): string {
     this._viewId = generateId();
     return this._viewId;
   }
 
-  _getOrCreateSessionId() {
+  private _getOrCreateSessionId(): string {
     try {
       let id = sessionStorage.getItem(SESSION_KEY);
       if (!id) {
@@ -59,6 +62,6 @@ export class SessionManager {
  * 不用 crypto.randomUUID() 是因为 IE/旧浏览器不支持
  * 不用完整 UUID 是因为监控场景不需要全球唯一性，低碰撞率即可
  */
-function generateId() {
+function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 }

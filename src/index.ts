@@ -23,14 +23,15 @@
  * monitor.init();
  */
 
-import { MonitorClient } from './core/client.js';
-import { jsErrorPlugin } from './plugins/jsError.js';
-import { performancePlugin } from './plugins/performance.js';
-import { httpRequestPlugin } from './plugins/httpRequest.js';
-import { resourcePlugin } from './plugins/resource.js';
-import { behaviorPlugin } from './plugins/behavior.js';
+import { MonitorClient } from './core/client';
+import { jsErrorPlugin } from './plugins/jsError';
+import { performancePlugin } from './plugins/performance';
+import { httpRequestPlugin } from './plugins/httpRequest';
+import { resourcePlugin } from './plugins/resource';
+import { behaviorPlugin } from './plugins/behavior';
+import type { PartialMonitorOptions } from './types';
 
-export function createMonitor(options = {}) {
+export function createMonitor(options: PartialMonitorOptions = {}): MonitorClient {
   const client = new MonitorClient(options);
 
   client
@@ -43,12 +44,30 @@ export function createMonitor(options = {}) {
   return client;
 }
 
-export { MonitorClient } from './core/client.js';
-export { jsErrorPlugin } from './plugins/jsError.js';
-export { performancePlugin } from './plugins/performance.js';
-export { httpRequestPlugin } from './plugins/httpRequest.js';
-export { resourcePlugin } from './plugins/resource.js';
-export { behaviorPlugin } from './plugins/behavior.js';
+export { MonitorClient } from './core/client';
+export { jsErrorPlugin } from './plugins/jsError';
+export { performancePlugin } from './plugins/performance';
+export { httpRequestPlugin } from './plugins/httpRequest';
+export { resourcePlugin } from './plugins/resource';
+export { behaviorPlugin } from './plugins/behavior';
+
+export type {
+  MonitorOptions,
+  PartialMonitorOptions,
+  MonitorEvent,
+  MonitorPlugin,
+  Breadcrumb,
+  BreadcrumbInput,
+  EnvInfo,
+  StackFrame,
+  EventType,
+  MetricRating,
+  MetricName,
+  BeforeReportHook,
+  AfterReportHook,
+  HookName,
+  MonitorClientInterface,
+} from './types';
 
 /**
  * 预收集代码片段（供用户内联到 HTML <head> 中同步执行）
@@ -56,6 +75,6 @@ export { behaviorPlugin } from './plugins/behavior.js';
  * 使用方法：将 getPreCollectSnippet() 的返回值放入 <script> 标签中
  * 这段代码极小（< 500B），同步执行不会阻塞页面，但能捕获 SDK 加载前的错误
  */
-export function getPreCollectSnippet() {
+export function getPreCollectSnippet(): string {
   return `(function(){var e=window.__MONITOR_PRE_ERRORS__=[];window.addEventListener('error',function(ev){e.push({message:ev.message,filename:ev.filename,lineno:ev.lineno,colno:ev.colno,error:ev.error,timestamp:Date.now()})});window.addEventListener('unhandledrejection',function(ev){e.push({message:ev.reason instanceof Error?ev.reason.message:String(ev.reason),error:ev.reason instanceof Error?ev.reason:null,timestamp:Date.now()})})})();`;
 }

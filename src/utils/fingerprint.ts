@@ -24,6 +24,8 @@
  * 错误聚合不准 → 误合并/误拆分 → 处理人分配混乱 → 平台不可信 → 没人用
  */
 
+import type { StackFrame, ErrorEventData } from '../types';
+
 /**
  * 将 Error.stack 字符串解析为结构化的帧数组
  * 需兼容 Chrome/Firefox/Safari 三种不同的堆栈格式
@@ -32,7 +34,7 @@
  * Firefox: "functionName@fileName:line:col"
  * Safari:  类似 Firefox
  */
-export function parseStackFrames(stack) {
+export function parseStackFrames(stack: string): StackFrame[] {
   if (!stack) return [];
 
   const chromeRe = /^\s*at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?$/;
@@ -42,7 +44,7 @@ export function parseStackFrames(stack) {
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => chromeRe.test(line) || firefoxRe.test(line))
-    .map((line) => {
+    .map((line): StackFrame | null => {
       const chromeMatch = line.match(chromeRe);
       if (chromeMatch) {
         return {
@@ -65,7 +67,7 @@ export function parseStackFrames(stack) {
 
       return null;
     })
-    .filter(Boolean)
+    .filter((frame): frame is StackFrame => frame !== null)
     .slice(0, 5);
 }
 
@@ -74,8 +76,8 @@ export function parseStackFrames(stack) {
  * 核心逻辑：提取 name + message + 前 N 帧的 (fileName + functionName) 作为特征
  * 不包含行号，因为行号在不同版本构建中会变化，导致同一个 bug 被拆分为多个 issue
  */
-export function generateFingerprint(errorEvent) {
-  const parts = [errorEvent.name || 'Error', errorEvent.message || ''];
+export function generateFingerprint(errorEvent: ErrorEventData): string {
+  const parts: string[] = [errorEvent.name || 'Error', errorEvent.message || ''];
 
   const frames = parseStackFrames(errorEvent.stack);
   frames.forEach((frame) => {
@@ -91,7 +93,7 @@ export function generateFingerprint(errorEvent) {
  * 生产环境中 Sentry 使用 MD5，但对于客户端 fingerprint 场景，
  * djb2 的碰撞率已足够低且性能极好（纯位运算，无需引入加密库）
  */
-function simpleHash(str) {
+function simpleHash(str: string): string {
   let hash = 5381;
   for (let i = 0; i < str.length; i++) {
     hash = ((hash << 5) + hash + str.charCodeAt(i)) & 0xffffffff;

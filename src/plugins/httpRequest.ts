@@ -24,23 +24,40 @@
  * 必须用 this（动态绑定），不能用箭头函数，否则 this 指向错误
  */
 
-import { sanitizeUrl } from '../utils/helpers.js';
+import { sanitizeUrl } from '../utils/helpers';
+import type { MonitorPlugin, MonitorClientInterface } from '../types';
 
-export const httpRequestPlugin = {
+interface MonitorXHR extends XMLHttpRequest {
+  _monitorInfo?: {
+    method: string;
+    url: string;
+    startTime: number;
+  };
+}
+
+export const httpRequestPlugin: MonitorPlugin & {
+  _originalXHROpen: typeof XMLHttpRequest.prototype.open | null;
+  _originalXHRSend: typeof XMLHttpRequest.prototype.send | null;
+  _originalFetch: typeof window.fetch | null;
+  _hookXHR(client: MonitorClientInterface): void;
+  _hookFetch(client: MonitorClientInterface): void;
+} = {
   name: 'httpRequest',
 
   _originalXHROpen: null,
   _originalXHRSend: null,
   _originalFetch: null,
 
-  install(client) {
+  install(client: MonitorClientInterface): void {
     this._hookXHR(client);
     this._hookFetch(client);
   },
 
-  uninstall() {
+  uninstall(): void {
     if (this._originalXHROpen) {
       XMLHttpRequest.prototype.open = this._originalXHROpen;
+    }
+    if (this._originalXHRSend) {
       XMLHttpRequest.prototype.send = this._originalXHRSend;
     }
     if (this._originalFetch) {
@@ -48,33 +65,33 @@ export const httpRequestPlugin = {
     }
   },
 
-  _hookXHR(client) {
+  _hookXHR(client: MonitorClientInterface): void {
     const self = this;
     this._originalXHROpen = XMLHttpRequest.prototype.open;
     this._originalXHRSend = XMLHttpRequest.prototype.send;
 
-    XMLHttpRequest.prototype.open = function (method, url, ...args) {
+    XMLHttpRequest.prototype.open = function (this: MonitorXHR, method: string, url: string | URL, ...args: unknown[]) {
       this._monitorInfo = {
         method: method.toUpperCase(),
         url: sanitizeUrl(typeof url === 'string' ? url : url.toString()),
         startTime: 0,
       };
-      return self._originalXHROpen.apply(this, [method, url, ...args]);
-    };
+      return self._originalXHROpen!.apply(this, [method, url, ...args] as Parameters<typeof XMLHttpRequest.prototype.open>);
+    } as typeof XMLHttpRequest.prototype.open;
 
-    XMLHttpRequest.prototype.send = function (body) {
+    XMLHttpRequest.prototype.send = function (this: MonitorXHR, body?: Document | XMLHttpRequestBodyInit | null) {
       if (!this._monitorInfo) {
-        return self._originalXHRSend.apply(this, arguments);
+        return self._originalXHRSend!.call(this, body);
       }
 
       if (client.options.dsn && this._monitorInfo.url.includes(client.options.dsn)) {
-        return self._originalXHRSend.apply(this, arguments);
+        return self._originalXHRSend!.call(this, body);
       }
 
       this._monitorInfo.startTime = Date.now();
 
-      const onLoadEnd = () => {
-        const info = this._monitorInfo;
+      const onLoadEnd = (): void => {
+        const info = this._monitorInfo!;
         const duration = Date.now() - info.startTime;
 
         client.breadcrumb.push({
@@ -97,14 +114,14 @@ export const httpRequestPlugin = {
           duration,
           success: this.status >= 200 && this.status < 300,
           requestSize: body ? (typeof body === 'string' ? body.length : 0) : 0,
-          responseSize: this.response ? this.response.length || 0 : 0,
+          responseSize: this.response ? (this.response as string).length || 0 : 0,
         });
 
         this.removeEventListener('loadend', onLoadEnd);
       };
 
       this.addEventListener('loadend', onLoadEnd);
-      return self._originalXHRSend.apply(this, arguments);
+      return self._originalXHRSend!.call(this, body);
     };
   },
 
@@ -116,24 +133,24 @@ export const httpRequestPlugin = {
    * - fetch 的 response.body 是 ReadableStream，只能读一次
    * - 需要 clone response 才能既读取内容又不影响业务代码
    */
-  _hookFetch(client) {
+  _hookFetch(client: MonitorClientInterface): void {
     if (!window.fetch) return;
 
     this._originalFetch = window.fetch;
     const originalFetch = this._originalFetch;
 
-    window.fetch = function (input, init = {}) {
-      const url = sanitizeUrl(typeof input === 'string' ? input : input.url || '');
-      const method = (init.method || (input.method) || 'GET').toUpperCase();
+    window.fetch = function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+      const url = sanitizeUrl(typeof input === 'string' ? input : (input as Request).url || '');
+      const method = (init?.method || ((input as Request).method) || 'GET').toUpperCase();
 
       if (client.options.dsn && url.includes(client.options.dsn)) {
-        return originalFetch.apply(this, arguments);
+        return originalFetch.apply(this, [input, init] as [RequestInfo | URL, RequestInit?]);
       }
 
       const startTime = Date.now();
 
-      return originalFetch.apply(this, arguments).then(
-        (response) => {
+      return originalFetch.apply(this, [input, init] as [RequestInfo | URL, RequestInit?]).then(
+        (response: Response) => {
           const duration = Date.now() - startTime;
 
           client.breadcrumb.push({
@@ -154,7 +171,7 @@ export const httpRequestPlugin = {
 
           return response;
         },
-        (error) => {
+        (error: Error) => {
           const duration = Date.now() - startTime;
 
           client.breadcrumb.push({

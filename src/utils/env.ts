@@ -7,7 +7,9 @@
  * 信息在 SDK 初始化时采集一次并缓存，不需要每次上报都重新计算。
  */
 
-export function getEnvInfo() {
+import type { EnvInfo } from '../types';
+
+export function getEnvInfo(): EnvInfo {
   return {
     url: window.location.href,
     title: document.title,
@@ -26,9 +28,8 @@ export function getEnvInfo() {
  * Network Information API 可以区分 4g/3g/2g/slow-2g/wifi
  * 这对分析"用户在弱网环境下的性能表现"至关重要
  */
-function getConnectionType() {
-  const nav = navigator;
-  const conn = nav.connection || nav.mozConnection || nav.webkitConnection;
+function getConnectionType(): string {
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   if (!conn) return 'unknown';
   return conn.effectiveType || conn.type || 'unknown';
 }

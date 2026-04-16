@@ -14,14 +14,19 @@
  * - Sentry 默认保留 100 条，我们默认 20 条（demo 项目够用）
  */
 
+import type { Breadcrumb, BreadcrumbInput } from '../types';
+
 export class BreadcrumbManager {
+  private maxSize: number;
+  private stack: Breadcrumb[];
+
   constructor(maxSize = 20) {
     this.maxSize = maxSize;
     this.stack = [];
   }
 
-  push(breadcrumb) {
-    const item = {
+  push(breadcrumb: BreadcrumbInput): void {
+    const item: Breadcrumb = {
       ...breadcrumb,
       timestamp: breadcrumb.timestamp || Date.now(),
     };
@@ -33,11 +38,11 @@ export class BreadcrumbManager {
     this.stack.push(item);
   }
 
-  getStack() {
+  getStack(): Breadcrumb[] {
     return this.stack.slice();
   }
 
-  clear() {
+  clear(): void {
     this.stack = [];
   }
 }

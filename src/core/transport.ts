@@ -28,12 +28,16 @@
  * 在某些浏览器实现中表现不如 sendBeacon 可靠。
  */
 
+import type { MonitorClientInterface, MonitorEvent } from '../types';
+
 export class Transport {
-  constructor(client) {
+  private dsn: string;
+
+  constructor(client: MonitorClientInterface) {
     this.dsn = client.options.dsn;
   }
 
-  send(events) {
+  send(events: MonitorEvent[]): void {
     if (!this.dsn || events.length === 0) return;
 
     const payload = JSON.stringify({ events, timestamp: Date.now() });
@@ -43,7 +47,7 @@ export class Transport {
     this._sendByXHR(payload);
   }
 
-  _sendByBeacon(payload) {
+  private _sendByBeacon(payload: string): boolean {
     if (!navigator.sendBeacon) return false;
 
     try {
@@ -54,7 +58,7 @@ export class Transport {
     }
   }
 
-  _sendByFetch(payload) {
+  private _sendByFetch(payload: string): boolean {
     if (!window.fetch) return false;
 
     try {
@@ -70,7 +74,7 @@ export class Transport {
     }
   }
 
-  _sendByXHR(payload) {
+  private _sendByXHR(payload: string): void {
     try {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', this.dsn, true);
@@ -85,7 +89,7 @@ export class Transport {
    * 发送 Image 像素点（极端降级方案）
    * 适用于只需上报极少量关键数据的场景
    */
-  sendByImage(url) {
+  sendByImage(url: string): void {
     try {
       const img = new Image();
       img.src = url;
